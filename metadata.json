@@ -1,0 +1,6 @@
+{
+  "name": "Imposter Party",
+  "description": "Offline native party game with local QR role distribution, imposter ratio assignment, and pass-and-play host participation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
