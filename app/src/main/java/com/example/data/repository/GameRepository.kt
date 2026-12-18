@@ -112,4 +112,13 @@ object WordBank {
             )
         )
     )
+
+    val defaultPrompts = listOf(
+        "Describe your word with only one emoji and one sound effect.",
+        "Give a clue that sounds unrelated to your word, then defend it.",
+        "Ask the next player a tricky question about their word.",
+        "Name three things your word is NOT as fast as you can.",
+        "Tell a tiny story that includes your word without saying it.",
+        "Use only two words to hint at your secret word."
+    )
 }

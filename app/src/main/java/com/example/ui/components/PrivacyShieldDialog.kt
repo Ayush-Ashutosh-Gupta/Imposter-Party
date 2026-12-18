@@ -60,6 +60,7 @@ import com.example.data.model.Role
 fun PrivacyShieldDialog(
     slot: PlayerSlot,
     isHost: Boolean = false,
+    onConfirm: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var isRevealed by remember { mutableStateOf(false) }
@@ -157,7 +158,7 @@ fun PrivacyShieldDialog(
                             Spacer(modifier = Modifier.height(16.dp))
 
                             Text(
-                                text = "Confidential Role Card",
+                                                                    text = if (onConfirm != null) "Your Secret Role Card" else "Confidential Role Card",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -316,7 +317,7 @@ fun PrivacyShieldDialog(
                         }
 
                         Button(
-                            onClick = onDismiss,
+                            onClick = onConfirm ?: onDismiss,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("done_reveal_button"),
@@ -325,7 +326,7 @@ fun PrivacyShieldDialog(
                             ),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Got It!")
+                            Text(if (onConfirm != null) "Hide & Pass" else "Got It!")
                         }
                     }
                 }

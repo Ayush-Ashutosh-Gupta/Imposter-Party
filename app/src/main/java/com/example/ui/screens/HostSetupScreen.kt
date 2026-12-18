@@ -27,16 +27,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,6 +50,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,12 +78,17 @@ import com.example.domain.GameEngine
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HostSetupScreen(
-    onGenerateGame: (totalPlayers: Int, category: Category, imposterCount: Int, customWord: String?) -> Unit,
+    onGenerateGame: (totalPlayers: Int, category: Category, imposterCount: Int, customWord: String?, hostPlays: Boolean) -> Unit,
+    categories: List<Category> = WordBank.defaultCategories,
     modifier: Modifier = Modifier
 ) {
     var totalPlayers by remember { mutableIntStateOf(6) }
     var ratioMode by remember { mutableStateOf(ImposterRatioMode.BALANCED_AUTO) }
-    var selectedCategory by remember { mutableStateOf(WordBank.defaultCategories[0]) }
+    var hostPlays by remember { mutableStateOf(true) }
+    var selectedCategoryId by remember { mutableStateOf(categories.firstOrNull()?.id ?: "") }
+    val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
+        ?: categories.firstOrNull()
+        ?: WordBank.defaultCategories.first()
 
     var showCustomWordDialog by remember { mutableStateOf(false) }
     var customWordText by remember { mutableStateOf("") }
@@ -184,7 +190,7 @@ fun HostSetupScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "SCAN TYPE",
+                            text = "MODE",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp,
@@ -194,10 +200,10 @@ fun HostSetupScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "INSTANT",
+                            text = "PASS & PLAY",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Black,
-                                fontSize = 11.sp
+                                fontSize = 10.sp
                             ),
                             color = Color(0xFF34D399)
                         )
@@ -206,7 +212,7 @@ fun HostSetupScreen(
             }
         }
 
-        // Direct Camera Scan Info Callout
+        // Pass & Play Info Callout
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -226,7 +232,7 @@ fun HostSetupScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CameraAlt,
+                            imageVector = Icons.Default.TouchApp,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
@@ -235,12 +241,12 @@ fun HostSetupScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Direct Camera Scanning",
+                            text = "Smooth Pass & Play",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Players scan with their phone camera to see their secret role directly on screen. No app or code pasting required!",
+                            text = "One phone travels around the table. Each player taps, reveals their secret role behind the privacy shield, then passes it on.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
@@ -301,7 +307,7 @@ fun HostSetupScreen(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = "1 Host + ${totalPlayers - 1} Guests",
+                                text = if (hostPlays) "1 Host + ${totalPlayers - 1} Guests" else "Host is Game Master",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -454,7 +460,7 @@ fun HostSetupScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 for (i in 1..totalPlayers) {
-                                    val isHost = i == 1
+                                    val isHost = hostPlays && i == 1
                                     Surface(
                                         color = if (isHost) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                         shape = RoundedCornerShape(8.dp),
@@ -476,6 +482,49 @@ fun HostSetupScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Host participation toggle
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (hostPlays) "Host Also Plays" else "Host Runs the Game",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (hostPlays) {
+                                        "Player #1 is the host and gets a secret role too."
+                                    } else {
+                                        "The host is the game master and does not get a role."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = hostPlays,
+                                onCheckedChange = { hostPlays = it },
+                                modifier = Modifier.testTag("host_participation_toggle"),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
                         }
                     }
                 }
@@ -700,13 +749,13 @@ fun HostSetupScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        WordBank.defaultCategories.forEach { cat ->
+                        categories.forEach { cat ->
                             val isSelected = !useCustomWord && selectedCategory.id == cat.id
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
                                     useCustomWord = false
-                                    selectedCategory = cat
+                                    selectedCategoryId = cat.id
                                 },
                                 label = {
                                     Text("${cat.iconEmoji} ${cat.name}", style = MaterialTheme.typography.labelMedium)
@@ -748,7 +797,7 @@ fun HostSetupScreen(
                     }
                     val finalCustomWord = if (useCustomWord && customWordText.isNotBlank()) customWordText.trim() else null
 
-                    onGenerateGame(totalPlayers, finalCategory, calculatedImposters, finalCustomWord)
+                    onGenerateGame(totalPlayers, finalCategory, calculatedImposters, finalCustomWord, hostPlays)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -762,13 +811,13 @@ fun HostSetupScreen(
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.QrCode,
+                    imageVector = Icons.Default.PlayArrow,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Generate Game Board ($totalPlayers Players)",
+                    text = "Start Pass & Play ($totalPlayers Players)",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                 )
             }

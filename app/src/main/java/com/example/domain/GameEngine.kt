@@ -5,9 +5,6 @@ import com.example.data.model.GameState
 import com.example.data.model.ImposterRatioMode
 import com.example.data.model.PlayerSlot
 import com.example.data.model.Role
-import java.net.URLDecoder
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import kotlin.random.Random
 
 object GameEngine {
@@ -33,15 +30,18 @@ object GameEngine {
         totalPlayers: Int,
         category: Category,
         imposterCount: Int,
-        customSecretWord: String? = null
+        customSecretWord: String? = null,
+        hostPlays: Boolean = true,
+        avoidedWords: Set<String> = emptySet(),
+        hostPrompt: String = ""
     ): GameState {
         val safePlayerCount = totalPlayers.coerceIn(3, 15)
         val safeImposterCount = imposterCount.coerceIn(1, ((safePlayerCount - 1) / 2).coerceAtLeast(1))
-        
+
         val chosenWord = if (!customSecretWord.isNullOrBlank()) {
             customSecretWord.trim()
         } else {
-            category.words.randomOrNull() ?: "Mystery Object"
+            pickFreshWord(category.words, avoidedWords)
         }
 
         val roundCode = (1000..9999).random().toString()
@@ -54,23 +54,13 @@ object GameEngine {
         val slots = (1..safePlayerCount).map { slotNumber ->
             val isImposter = imposterSlots.contains(slotNumber)
             val role = if (isImposter) Role.IMPOSTER else Role.CIVILIAN
-            val wordToDisplay = if (isImposter) "IMPOSTER" else chosenWord
-            
-            val payload = buildQrPayload(
-                roundId = roundId,
-                playerNumber = slotNumber,
-                role = role,
-                categoryName = category.name,
-                secretWord = wordToDisplay
-            )
 
             PlayerSlot(
                 playerNumber = slotNumber,
                 role = role,
                 secretWord = chosenWord,
                 categoryName = category.name,
-                qrPayload = payload,
-                isChecked = false
+                hasRevealedRole = false
             )
         }
 
@@ -82,117 +72,23 @@ object GameEngine {
             secretWord = chosenWord,
             totalPlayers = safePlayerCount,
             imposterCount = safeImposterCount,
+            hostPlays = hostPlays,
             playerSlots = slots,
             isGameGenerated = true,
-            isHostRevealed = false,
             firstSpeakerIndex = firstSpeaker,
-            isAllRevealed = false
+            isAllRevealed = false,
+            hostPrompt = hostPrompt
         )
     }
 
-    fun buildQrPayload(
-        roundId: String,
-        playerNumber: Int,
-        role: Role,
-        categoryName: String,
-        secretWord: String
-    ): String {
-        return if (role == Role.IMPOSTER) {
-            """
-            🎭 PLAYER #$playerNumber ROLE CARD
-            ══════════════════════
-            🚨 ROLE: IMPOSTER
-            📂 CATEGORY: $categoryName
-            🔑 SECRET WORD: ??? (UNKNOWN)
-            ══════════════════════
-            🤫 You do NOT know the word!
-            Bluff your clues, blend in, and don't get caught!
-            [Round: $roundId]
-            """.trimIndent()
-        } else {
-            """
-            🎭 PLAYER #$playerNumber ROLE CARD
-            ══════════════════════
-            👥 ROLE: CIVILIAN
-            📂 CATEGORY: $categoryName
-            🔑 SECRET WORD: $secretWord
-            ══════════════════════
-            💡 Give subtle clues about the secret word.
-            Find and vote out the Imposter!
-            [Round: $roundId]
-            """.trimIndent()
-        }
+    private fun pickFreshWord(words: List<String>, avoidedWords: Set<String>): String {
+        val cleanWords = words.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanWords.isEmpty()) return "Mystery Object"
+        val avoidedLower = avoidedWords.map { it.lowercase() }.toSet()
+        val freshPool = cleanWords.filter { it.lowercase() !in avoidedLower }
+        val pool = if (freshPool.isNotEmpty()) freshPool else cleanWords
+        return pool.randomOrNull() ?: "Mystery Object"
     }
 
-    data class DecodedRolePayload(
-        val roundId: String,
-        val playerNumber: Int,
-        val role: Role,
-        val category: String,
-        val secretWord: String
-    )
-
-    fun parseQrPayload(payload: String): DecodedRolePayload? {
-        return try {
-            val text = payload.trim()
-            if (text.contains("PLAYER #") || text.contains("ROLE:")) {
-                val playerNumRegex = Regex("""PLAYER #(\d+)""")
-                val playerMatch = playerNumRegex.find(text)
-                val playerNum = playerMatch?.groupValues?.get(1)?.toIntOrNull() ?: 1
-
-                val isImposter = text.contains("ROLE: IMPOSTER") || text.contains("IMPOSTER")
-                val role = if (isImposter) Role.IMPOSTER else Role.CIVILIAN
-
-                val catRegex = Regex("""CATEGORY:\s*(.+)""")
-                val catMatch = catRegex.find(text)
-                val cat = catMatch?.groupValues?.get(1)?.trim() ?: "General"
-
-                val wordRegex = Regex("""SECRET WORD:\s*(.+)""")
-                val wordMatch = wordRegex.find(text)
-                val rawWord = wordMatch?.groupValues?.get(1)?.trim() ?: (if (isImposter) "IMPOSTER" else "Secret Word")
-                val word = if (rawWord.startsWith("???")) "IMPOSTER" else rawWord
-
-                val roundRegex = Regex("""\[Round:\s*(.+)\]""")
-                val roundMatch = roundRegex.find(text)
-                val round = roundMatch?.groupValues?.get(1)?.trim() ?: "R-1001"
-
-                return DecodedRolePayload(
-                    roundId = round,
-                    playerNumber = playerNum,
-                    role = role,
-                    category = cat,
-                    secretWord = word
-                )
-            }
-
-            if (!payload.contains("player=") && !payload.contains("role=")) {
-                return null
-            }
-            val uriParams = payload.substringAfter("?", "")
-            if (uriParams.isEmpty()) return null
-            
-            val map = uriParams.split("&").associate { param ->
-                val parts = param.split("=", limit = 2)
-                if (parts.size == 2) parts[0] to URLDecoder.decode(parts[1], StandardCharsets.UTF_8.toString())
-                else parts[0] to ""
-            }
-
-            val round = map["round"] ?: "Unknown"
-            val player = map["player"]?.toIntOrNull() ?: 1
-            val roleStr = map["role"] ?: "CIVILIAN"
-            val role = if (roleStr.equals("IMPOSTER", ignoreCase = true)) Role.IMPOSTER else Role.CIVILIAN
-            val cat = map["cat"] ?: "General"
-            val word = map["w"] ?: map["word"] ?: (if (role == Role.IMPOSTER) "IMPOSTER" else "Secret Word")
-
-            DecodedRolePayload(
-                roundId = round,
-                playerNumber = player,
-                role = role,
-                category = cat,
-                secretWord = word
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun normalizeWordKey(word: String): String = word.trim().lowercase()
 }

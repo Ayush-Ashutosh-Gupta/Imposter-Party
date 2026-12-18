@@ -25,7 +25,7 @@ class GreetingScreenshotTest {
     composeTestRule.setContent {
       MyApplicationTheme {
         HostSetupScreen(
-          onGenerateGame = { _, _, _, _ -> }
+          onGenerateGame = { _, _, _, _, _ -> }
         )
       }
     }
