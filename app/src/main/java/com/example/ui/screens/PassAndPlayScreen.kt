@@ -645,7 +645,7 @@ private fun BoardPhase(
                 )
                 RuleRow("1", "Each player gives one short clue about the secret word. Never say the word.")
                 RuleRow("2", "Imposters bluff with clues that sound right. Listen carefully.")
-                RuleRow("3", "Talk, debate and vote. Vote out the imposter to win — or let the imposter survive to steal the round.")
+                RuleRow("3", "Talk, debate and vote. Vote out the imposter to win, or let the imposter survive to steal the round.")
             }
         }
 
