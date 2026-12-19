@@ -4,14 +4,22 @@
 /.idea/
 .DS_Store
 /build
-/app/build
 /captures
 .externalNativeBuild
 .cxx
-*.apk
 *.aab
 google-services.json
 app/google-services.json
 .env
 
 .kotlin/
+
+# Keep build output ignored, except the release APK that ships from the repo.
+/app/build/*
+!/app/build/outputs/
+/app/build/outputs/*
+!/app/build/outputs/apk/
+/app/build/outputs/apk/*
+!/app/build/outputs/apk/release/
+/app/build/outputs/apk/release/*
+!/app/build/outputs/apk/release/app-release.apk

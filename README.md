@@ -2,6 +2,14 @@
 
 Imposter Party is a local multiplayer party game. One phone is passed around and each player reveals their role privately behind a privacy shield, with civilians getting a secret word and imposters trying to blend in.
 
+## Download
+
+Download the Android app here:
+
+https://github.com/Ayush-Ashutosh-Gupta/Imposter-Party/raw/main/app/build/outputs/apk/release/app-release.apk
+
+The file is the signed release build at `app/build/outputs/apk/release/app-release.apk`.
+
 ## Features
 
 - Full pass-and-play role reveal with a private privacy shield
