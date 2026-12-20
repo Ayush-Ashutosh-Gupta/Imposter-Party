@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ai.AiFailure
 import com.example.data.repository.DatabaseUpdateResult
 import com.example.data.repository.SavedDatabase
 import java.text.SimpleDateFormat
@@ -341,6 +342,7 @@ fun SettingsScreen(
                 InfoLine("Update Database reads your saved word database, then asks Imposter-AI online for fresh words, names, categories and prompts.")
                 InfoLine("New items are mixed in, duplicates and boring filler words are removed, then the set is saved on this device.")
                 InfoLine("Imposter-AI is anonymous and needs no account or key. Every new round can draw fresh content.")
+                InfoLine("Each update tries again and switches route when one is slow or busy, so a small network hiccup does not stop it.")
                 InfoLine("No internet or a failed call is safe: the saved local database stays unchanged and the game keeps working offline.")
             }
         }
@@ -399,11 +401,24 @@ private fun UpdateResultCard(result: DatabaseUpdateResult) {
             "Database is already fresh"
         }
     } else {
-        "Could not reach Imposter-AI"
+        when (result.failure) {
+            AiFailure.OFFLINE -> "You are offline"
+            AiFailure.BUSY -> "Imposter-AI is busy"
+            AiFailure.EMPTY -> "No usable content this time"
+            AiFailure.NONE -> "Could not reach Imposter-AI"
+        }
     }
     val detail = when {
-        !result.success ->
-            "No internet, or the helper is busy right now. Your saved local database is unchanged and ready for offline play."
+        !result.success -> when (result.failure) {
+            AiFailure.OFFLINE ->
+                "Imposter-AI could not be reached after several tries. Check your internet and tap Update Database again. Your saved local database is unchanged and ready for offline play."
+            AiFailure.BUSY ->
+                "Imposter-AI is handling too many requests after several tries. Wait a moment and tap Update Database again. Your saved local database is unchanged and ready for offline play."
+            AiFailure.EMPTY ->
+                "Imposter-AI sent nothing usable this time. Tap Update Database again. Your saved local database is unchanged and ready for offline play."
+            AiFailure.NONE ->
+                "The helper is busy right now. Your saved local database is unchanged and ready for offline play."
+        }
         result.addedItems > 0 ->
             "New words, names, categories and prompts are mixed in, cleaned and saved on this device. Offline play now uses the new database."
         else ->

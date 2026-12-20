@@ -1,6 +1,6 @@
 {
   "name": "Imposter Party",
-  "description": "Local pass-and-play party game with private role reveal, imposter ratio assignment, host participation, and Imposter-AI fresh content with an offline saved word database.",
+  "description": "Local pass-and-play party game with optional player names, private role reveal, imposter ratio assignment, host participation, and Imposter-AI fresh content with retries, a clear offline message, and an offline saved word database.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

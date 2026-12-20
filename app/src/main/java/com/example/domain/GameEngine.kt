@@ -9,6 +9,10 @@ import kotlin.random.Random
 
 object GameEngine {
 
+    const val MAX_PLAYER_NAME_LENGTH = 20
+
+    private val whitespaceRegex = Regex("\\s+")
+
     fun calculateImposters(playerCount: Int, mode: ImposterRatioMode, manualCount: Int = 1): Int {
         val maxImposters = ((playerCount - 1) / 2).coerceAtLeast(1)
         return when (mode) {
@@ -33,7 +37,8 @@ object GameEngine {
         customSecretWord: String? = null,
         hostPlays: Boolean = true,
         avoidedWords: Set<String> = emptySet(),
-        hostPrompt: String = ""
+        hostPrompt: String = "",
+        playerNames: List<String> = emptyList()
     ): GameState {
         val safePlayerCount = totalPlayers.coerceIn(3, 15)
         val safeImposterCount = imposterCount.coerceIn(1, ((safePlayerCount - 1) / 2).coerceAtLeast(1))
@@ -60,7 +65,8 @@ object GameEngine {
                 role = role,
                 secretWord = chosenWord,
                 categoryName = category.name,
-                hasRevealedRole = false
+                hasRevealedRole = false,
+                name = cleanPlayerName(playerNames.getOrNull(slotNumber - 1).orEmpty())
             )
         }
 
@@ -91,4 +97,10 @@ object GameEngine {
     }
 
     fun normalizeWordKey(word: String): String = word.trim().lowercase()
+
+    /** Trim a host typed player name to one short line. An empty name keeps the default label. */
+    fun cleanPlayerName(raw: String): String =
+        raw.replace(whitespaceRegex, " ")
+            .trim()
+            .take(MAX_PLAYER_NAME_LENGTH)
 }

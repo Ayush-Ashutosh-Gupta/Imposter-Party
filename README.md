@@ -13,17 +13,20 @@ The file is the signed release build at `app/build/outputs/apk/release/app-relea
 ## Features
 
 - Full pass-and-play role reveal with a private privacy shield
+- Optional player names typed by the host, shown through the whole round, with Player #1, Player #2 and so on as the default
 - Configurable imposter ratios
 - Host participation option
 - Category-based secret words, names and host prompts
 - Built-in word database that works fully offline
 - Imposter-AI: anonymous, keyless online content that mixes fresh words, names, categories and prompts into the game
+- Automatic retries and route switching, so a slow or busy day still brings fresh content
+- Clear offline message on the board and in Settings instead of a silent fail
 - "Update database" option in Settings to refresh the saved word set for offline play
 - Lightweight glassmorphic UI that stays smooth on low-end phones
 
 ## How It Works
 
-1. Host sets player count, category, imposter ratio and whether the host plays
+1. Host sets player count, optional player names, category, imposter ratio and whether the host plays
 2. Game assigns roles and one secret word
 3. Players pass the phone around, tap to reveal their role privately behind the privacy shield, then pass it on
 4. Civilians see the secret word

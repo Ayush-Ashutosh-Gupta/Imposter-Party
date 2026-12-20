@@ -95,7 +95,7 @@ fun PrivacyShieldDialog(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            text = if (isHost) "Player #1 (Host 👑)" else "Player #${slot.playerNumber}",
+                            text = if (isHost) "${slot.displayName} (Host 👑)" else slot.displayName,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

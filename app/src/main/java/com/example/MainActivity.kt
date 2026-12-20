@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ai.AiFailure
+import com.example.data.ai.AiResult
 import com.example.data.ai.ImposterAi
 import com.example.data.model.Category
 import com.example.data.model.GameState
@@ -57,7 +59,8 @@ enum class Screen {
     SETTINGS
 }
 
-private const val BACKGROUND_REFRESH_COOLDOWN_MS = 45_000L
+private const val BACKGROUND_REFRESH_COOLDOWN_MS = 30_000L
+private const val BACKGROUND_REFRESH_RETRY_MS = 120_000L
 private const val CUSTOM_CATEGORY_ID = "custom"
 
 class MainActivity : ComponentActivity() {
@@ -103,6 +106,10 @@ fun ImposterPartyApp() {
     var setupCategoryId by remember { mutableStateOf(initialDatabase.categories.first().id) }
     var setupCustomCategory by remember { mutableStateOf<Category?>(null) }
     var setupCustomWord by remember { mutableStateOf<String?>(null) }
+    var setupPlayerNames by remember { mutableStateOf(List(15) { "" }) }
+
+    // Shown on the game screen when an online content refresh could not connect.
+    var contentNotice by remember { mutableStateOf<AiFailure?>(null) }
 
     // Settings state
     var isUpdatingDatabase by remember { mutableStateOf(false) }
@@ -117,7 +124,13 @@ fun ImposterPartyApp() {
     fun refreshContentInBackground() {
         val now = SystemClock.elapsedRealtime()
         if (isRoundRefreshing || isUpdatingDatabase) return
-        if (lastRefreshAttempt != 0L && now - lastRefreshAttempt < BACKGROUND_REFRESH_COOLDOWN_MS) return
+        // A failed refresh waits longer, so a phone with no signal does not ask again on every round.
+        val cooldown = if (contentNotice == null) {
+            BACKGROUND_REFRESH_COOLDOWN_MS
+        } else {
+            BACKGROUND_REFRESH_RETRY_MS
+        }
+        if (lastRefreshAttempt != 0L && now - lastRefreshAttempt < cooldown) return
         lastRefreshAttempt = now
         isRoundRefreshing = true
         val snapshot = database
@@ -127,6 +140,9 @@ fun ImposterPartyApp() {
             }
             if (result.success) {
                 database = result.database
+                contentNotice = null
+            } else {
+                contentNotice = result.failure
             }
             isRoundRefreshing = false
         }
@@ -154,7 +170,8 @@ fun ImposterPartyApp() {
         category: Category,
         imposterCount: Int,
         customWord: String?,
-        hostPlays: Boolean
+        hostPlays: Boolean,
+        playerNames: List<String> = setupPlayerNames
     ): GameState {
         val prompt = pickPrompt(gameState.hostPrompt)
         val next = GameEngine.generateNewGame(
@@ -164,7 +181,8 @@ fun ImposterPartyApp() {
             customSecretWord = customWord,
             hostPlays = hostPlays,
             avoidedWords = usedWords,
-            hostPrompt = prompt
+            hostPrompt = prompt,
+            playerNames = playerNames
         )
         usedWords = usedWords + GameEngine.normalizeWordKey(next.secretWord)
         return next
@@ -220,7 +238,7 @@ fun ImposterPartyApp() {
             when (screen) {
                 Screen.SETUP -> {
                     HostSetupScreen(
-                        onGenerateGame = { totalPlayers, category, imposterCount, customWord, hostPlays ->
+                        onGenerateGame = { totalPlayers, category, imposterCount, customWord, hostPlays, playerNames ->
                             val resolved = if (category.id == CUSTOM_CATEGORY_ID) {
                                 category
                             } else {
@@ -232,18 +250,21 @@ fun ImposterPartyApp() {
                             setupCategoryId = resolved.id
                             setupCustomCategory = if (resolved.id == CUSTOM_CATEGORY_ID) resolved else null
                             setupCustomWord = customWord
+                            setupPlayerNames = playerNames
 
                             gameState = generateRound(
                                 totalPlayers = totalPlayers,
                                 category = resolved,
                                 imposterCount = imposterCount,
                                 customWord = customWord,
-                                hostPlays = hostPlays
+                                hostPlays = hostPlays,
+                                playerNames = playerNames
                             )
                             currentScreen = Screen.GAME
                             refreshContentInBackground()
                         },
-                        categories = database.categories
+                        categories = database.categories,
+                        initialPlayerNames = setupPlayerNames
                     )
                 }
 
@@ -252,6 +273,9 @@ fun ImposterPartyApp() {
                     key(state.roundId) {
                         PassAndPlayScreen(
                             gameState = state,
+                            contentNotice = contentNotice,
+                            onRetryContent = { contentNotice = null; refreshContentInBackground() },
+                            onDismissNotice = { contentNotice = null },
                             onNewRound = {
                                 val resolved = resolveCategory(setupCategoryId, setupCustomCategory)
                                 val customWord = if (resolved.id == CUSTOM_CATEGORY_ID) setupCustomWord else null
@@ -287,6 +311,7 @@ fun ImposterPartyApp() {
                                     }
                                     if (result.success) {
                                         database = result.database
+                                        contentNotice = null
                                     }
                                     updateResult = result
                                     isUpdatingDatabase = false

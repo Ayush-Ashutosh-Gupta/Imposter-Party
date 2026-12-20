@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ai.AiContent
 import com.example.data.ai.AiContentParser
+import com.example.data.ai.AiFailure
+import com.example.data.ai.AiResult
 import com.example.data.ai.ImposterAi
 import com.example.data.model.Category
 import com.example.data.model.ImposterRatioMode
@@ -80,6 +82,38 @@ class ExampleRobolectricTest {
     gameState.playerSlots.forEach { slot ->
       assertFalse(gameState.isHostSlot(slot.playerNumber))
     }
+  }
+
+  @Test
+  fun test_player_names_are_optional_and_used_everywhere() {
+    val named = GameEngine.generateNewGame(
+      totalPlayers = 4,
+      category = sampleCategory,
+      imposterCount = 1,
+      playerNames = listOf("  Ada  ", "", "Grace Hopper", "Lin")
+    )
+
+    assertEquals("Ada", named.playerSlots[0].name)
+    assertEquals("Ada", named.playerSlots[0].displayName)
+    // Empty name falls back to the default label.
+    assertEquals("", named.playerSlots[1].name)
+    assertEquals("Player #2", named.playerSlots[1].displayName)
+    assertEquals("Grace Hopper", named.playerSlots[2].displayName)
+
+    // Missing names and long names stay safe.
+    val shortList = GameEngine.generateNewGame(
+      totalPlayers = 3,
+      category = sampleCategory,
+      imposterCount = 1,
+      playerNames = listOf("A".repeat(60), "Bob")
+    )
+    assertEquals(GameEngine.MAX_PLAYER_NAME_LENGTH, shortList.playerSlots[0].name.length)
+    assertEquals("Bob", shortList.playerSlots[1].name)
+    assertEquals("Player #3", shortList.playerSlots[2].displayName)
+
+    // No names at all keeps the built-in labels.
+    val unnamed = GameEngine.generateNewGame(totalPlayers = 3, category = sampleCategory, imposterCount = 1)
+    assertEquals(listOf("Player #1", "Player #2", "Player #3"), unnamed.playerSlots.map { it.displayName })
   }
 
   @Test
@@ -209,8 +243,9 @@ class ExampleRobolectricTest {
       prompts = listOf("Act out your word without speaking.")
     )
 
-    val result = repository.updateDatabase { fresh }
+    val result = repository.updateDatabase { AiResult(content = fresh) }
     assertTrue(result.success)
+    assertEquals(AiFailure.NONE, result.failure)
     // 3 space words + 2 new movie words + 2 names + 1 prompt
     assertEquals(8, result.addedItems)
     assertEquals(123456L, result.database.lastUpdatedAt)
@@ -233,7 +268,7 @@ class ExampleRobolectricTest {
     assertTrue(reloaded.prompts.contains("Act out your word without speaking."))
 
     // Duplicate update adds nothing new.
-    val second = repository.updateDatabase { fresh }
+    val second = repository.updateDatabase { AiResult(content = fresh) }
     assertTrue(second.success)
     assertEquals(0, second.addedItems)
     assertEquals(2, second.database.totalUpdates)
@@ -252,8 +287,9 @@ class ExampleRobolectricTest {
       )
     )
 
-    val failed: DatabaseUpdateResult = repository.updateDatabase { null }
+    val failed: DatabaseUpdateResult = repository.updateDatabase { AiResult(failure = AiFailure.OFFLINE) }
     assertFalse(failed.success)
+    assertEquals(AiFailure.OFFLINE, failed.failure)
     assertEquals(0, failed.addedItems)
     assertEquals(55L, failed.database.lastUpdatedAt)
     assertEquals(1, failed.database.totalUpdates)
@@ -264,6 +300,21 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun test_database_update_empty_content_reports_failure() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repository = WordDatabaseRepository(context) { 999L }
+
+    val empty = repository.updateDatabase { AiResult(content = null, failure = AiFailure.BUSY) }
+    assertFalse(empty.success)
+    assertEquals(AiFailure.BUSY, empty.failure)
+
+    // A fetch that throws counts as offline, never as a crash.
+    val crashed = repository.updateDatabase { throw IllegalStateException("no network") }
+    assertFalse(crashed.success)
+    assertEquals(AiFailure.OFFLINE, crashed.failure)
+  }
+
+  @Test
   fun test_database_caps_stay_lightweight() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val repository = WordDatabaseRepository(context)
@@ -271,12 +322,14 @@ class ExampleRobolectricTest {
     val manyPrompts = (1..20).map { "Give a special clue about the word number $it." }
 
     val result = repository.updateDatabase {
-      AiContent(
-        categories = listOf(
-          Category(id = "ai_big", name = "Big Category", iconEmoji = "✨", description = "", words = manyWords)
-        ),
-        names = emptyList(),
-        prompts = manyPrompts
+      AiResult(
+        content = AiContent(
+          categories = listOf(
+            Category(id = "ai_big", name = "Big Category", iconEmoji = "✨", description = "", words = manyWords)
+          ),
+          names = emptyList(),
+          prompts = manyPrompts
+        )
       )
     }
     assertTrue(result.success)

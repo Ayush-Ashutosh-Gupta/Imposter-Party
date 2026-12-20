@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,8 +81,16 @@ import com.example.domain.GameEngine
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HostSetupScreen(
-    onGenerateGame: (totalPlayers: Int, category: Category, imposterCount: Int, customWord: String?, hostPlays: Boolean) -> Unit,
+    onGenerateGame: (
+        totalPlayers: Int,
+        category: Category,
+        imposterCount: Int,
+        customWord: String?,
+        hostPlays: Boolean,
+        playerNames: List<String>
+    ) -> Unit,
     categories: List<Category> = WordBank.defaultCategories,
+    initialPlayerNames: List<String> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var totalPlayers by remember { mutableIntStateOf(6) }
@@ -94,6 +105,15 @@ fun HostSetupScreen(
     var customWordText by remember { mutableStateOf("") }
     var customCategoryName by remember { mutableStateOf("") }
     var useCustomWord by remember { mutableStateOf(false) }
+
+    val playerNames = remember(initialPlayerNames) {
+        mutableStateListOf<String>().apply {
+            addAll(initialPlayerNames.take(15))
+            while (size < 15) add("")
+        }
+    }
+    var showNamesDialog by remember { mutableStateOf(false) }
+    fun nameFor(slotNumber: Int): String = playerNames.getOrElse(slotNumber - 1) { "" }.trim()
 
     val calculatedImposters = remember(totalPlayers, ratioMode) {
         GameEngine.calculateImposters(totalPlayers, ratioMode)
@@ -461,6 +481,7 @@ fun HostSetupScreen(
                             ) {
                                 for (i in 1..totalPlayers) {
                                     val isHost = hostPlays && i == 1
+                                    val savedName = nameFor(i)
                                     Surface(
                                         color = if (isHost) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                         shape = RoundedCornerShape(8.dp),
@@ -474,7 +495,12 @@ fun HostSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = if (isHost) "👑 #1 (Host)" else "#$i",
+                                                text = when {
+                                                    isHost && savedName.isNotBlank() -> "👑 $savedName"
+                                                    isHost -> "👑 #1 (Host)"
+                                                    savedName.isNotBlank() -> savedName
+                                                    else -> "#$i"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isHost) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                             )
@@ -531,7 +557,91 @@ fun HostSetupScreen(
             }
         }
 
-        // Section 2: Imposter Ratio Selector
+        // Section 2: Player Names (optional)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("player_names_card"),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Player Names",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Optional",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { showNamesDialog = true },
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("edit_player_names_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Name Players")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = if (nameFor(1).isNotBlank() || (2..totalPlayers).any { nameFor(it).isNotBlank() }) {
+                            val named = (1..totalPlayers).count { nameFor(it).isNotBlank() }
+                            "$named of $totalPlayers players named. Empty slots stay as Player #1, Player #2 and so on."
+                        } else {
+                            "Type a name for each player. Leave a slot empty to keep the default number."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        }
+
+        // Section 3: Imposter Ratio Selector
         item {
             Card(
                 modifier = Modifier
@@ -780,7 +890,7 @@ fun HostSetupScreen(
             }
         }
 
-        // Section 4: Generate Game Board Button
+        // Section 5: Generate Game Board Button
         item {
             Button(
                 onClick = {
@@ -796,8 +906,9 @@ fun HostSetupScreen(
                         selectedCategory
                     }
                     val finalCustomWord = if (useCustomWord && customWordText.isNotBlank()) customWordText.trim() else null
+                    val finalNames = (1..totalPlayers).map { GameEngine.cleanPlayerName(nameFor(it)) }
 
-                    onGenerateGame(totalPlayers, finalCategory, calculatedImposters, finalCustomWord, hostPlays)
+                    onGenerateGame(totalPlayers, finalCategory, calculatedImposters, finalCustomWord, hostPlays, finalNames)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -822,6 +933,89 @@ fun HostSetupScreen(
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    if (showNamesDialog) {
+        Dialog(onDismissRequest = { showNamesDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .clip(RoundedCornerShape(28.dp)),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 4.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "Name the Players",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Names are optional. A slot left empty stays as Player #1, Player #2 and so on.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 380.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        repeat(totalPlayers) { index ->
+                            val slotNumber = index + 1
+                            val isHostSlot = hostPlays && slotNumber == 1
+                            OutlinedTextField(
+                                value = playerNames[index],
+                                onValueChange = { typed ->
+                                    playerNames[index] = typed.take(GameEngine.MAX_PLAYER_NAME_LENGTH)
+                                },
+                                label = {
+                                    Text(
+                                        if (isHostSlot) "Player #1 (Host)" else "Player #$slotNumber"
+                                    )
+                                },
+                                placeholder = { Text("Player #$slotNumber") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("player_name_input_$slotNumber"),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { repeat(playerNames.size) { playerNames[it] = "" } },
+                            modifier = Modifier.testTag("clear_player_names_button")
+                        ) {
+                            Text("Clear All")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { showNamesDialog = false },
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("save_player_names_button")
+                        ) {
+                            Text("Done")
+                        }
+                    }
+                }
+            }
         }
     }
 

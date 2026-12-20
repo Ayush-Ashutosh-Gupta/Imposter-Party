@@ -22,8 +22,13 @@ data class PlayerSlot(
     val role: Role,
     val secretWord: String,
     val categoryName: String,
-    val hasRevealedRole: Boolean = false
-)
+    val hasRevealedRole: Boolean = false,
+    val name: String = ""
+) {
+    /** Host typed name, or the built-in slot label when the name is left empty. */
+    val displayName: String
+        get() = name.ifBlank { "Player #$playerNumber" }
+}
 
 enum class ImposterRatioMode(val label: String, val description: String) {
     BALANCED_AUTO("Auto Ratio (1 per 3-4 players)", "Calculates mathematically optimal imposter ratio"),

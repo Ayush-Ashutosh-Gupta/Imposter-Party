@@ -3,6 +3,8 @@ package com.example.data.repository
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.example.data.ai.AiContent
+import com.example.data.ai.AiFailure
+import com.example.data.ai.AiResult
 import com.example.data.ai.ContentRules
 import com.example.data.model.Category
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +27,8 @@ data class SavedDatabase(
 data class DatabaseUpdateResult(
     val success: Boolean,
     val addedItems: Int,
-    val database: SavedDatabase
+    val database: SavedDatabase,
+    val failure: AiFailure = AiFailure.NONE
 )
 
 /**
@@ -73,16 +76,21 @@ class WordDatabaseRepository(
         }
     }
 
-    suspend fun updateDatabase(fetch: suspend () -> AiContent?): DatabaseUpdateResult {
-        val fresh = try {
+    suspend fun updateDatabase(fetch: suspend () -> AiResult): DatabaseUpdateResult {
+        val outcome = try {
             fetch()
         } catch (_: Exception) {
-            null
-        } ?: return DatabaseUpdateResult(
-            success = false,
-            addedItems = 0,
-            database = withContext(Dispatchers.IO) { loadDatabase() }
-        )
+            AiResult(failure = AiFailure.OFFLINE)
+        }
+        val fresh = outcome.content
+        if (fresh == null || fresh.isEmpty) {
+            return DatabaseUpdateResult(
+                success = false,
+                addedItems = 0,
+                database = withContext(Dispatchers.IO) { loadDatabase() },
+                failure = outcome.failure.takeIf { it != AiFailure.NONE } ?: AiFailure.EMPTY
+            )
+        }
 
         // Merge and save off the main thread: JSON parsing and storage can be slow on low-end phones.
         return withContext(Dispatchers.IO) {

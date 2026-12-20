@@ -31,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -42,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ai.AiFailure
 import com.example.data.model.GameState
 import com.example.data.model.PlayerSlot
 import com.example.data.model.Role
@@ -79,34 +83,123 @@ fun PassAndPlayScreen(
     gameState: GameState,
     onNewRound: () -> Unit,
     onBackToSetup: () -> Unit,
+    contentNotice: AiFailure? = null,
+    onRetryContent: () -> Unit = {},
+    onDismissNotice: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var revealedNumbers by remember { mutableStateOf(setOf<Int>()) }
     val slots = gameState.playerSlots
     val allRevealed = slots.isNotEmpty() && revealedNumbers.size >= slots.size
 
-    AnimatedContent(
-        targetState = allRevealed,
-        transitionSpec = {
-            fadeIn(tween(240)) togetherWith fadeOut(tween(160))
-        },
-        modifier = modifier.fillMaxSize()
-    ) { boardReady ->
-        if (!boardReady) {
-            RevealPhase(
-                gameState = gameState,
-                revealedNumbers = revealedNumbers,
-                onRoleConfirmed = { playerNumber ->
-                    revealedNumbers = revealedNumbers + playerNumber
+    Column(modifier = modifier.fillMaxSize()) {
+        if (contentNotice != null) {
+            ContentNoticeBanner(
+                failure = contentNotice,
+                onRetry = onRetryContent,
+                onDismiss = onDismissNotice
+            )
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            AnimatedContent(
+                targetState = allRevealed,
+                transitionSpec = {
+                    fadeIn(tween(240)) togetherWith fadeOut(tween(160))
                 },
-                onBackToSetup = onBackToSetup
+                modifier = Modifier.fillMaxSize()
+            ) { boardReady ->
+                if (!boardReady) {
+                    RevealPhase(
+                        gameState = gameState,
+                        revealedNumbers = revealedNumbers,
+                        onRoleConfirmed = { playerNumber ->
+                            revealedNumbers = revealedNumbers + playerNumber
+                        },
+                        onBackToSetup = onBackToSetup
+                    )
+                } else {
+                    BoardPhase(
+                        gameState = gameState,
+                        onNewRound = onNewRound,
+                        onBackToSetup = onBackToSetup
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContentNoticeBanner(
+    failure: AiFailure,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val headline = when (failure) {
+        AiFailure.OFFLINE -> "You are offline"
+        AiFailure.BUSY -> "Imposter-AI is busy"
+        AiFailure.EMPTY -> "No fresh content this time"
+        AiFailure.NONE -> "Fresh content is on the way"
+    }
+    val detail = when (failure) {
+        AiFailure.OFFLINE ->
+            "Imposter-AI cannot be reached right now. The saved word database is still in use, so the game works as normal."
+        AiFailure.BUSY ->
+            "Imposter-AI is handling too many requests. The saved word database is still in use, so the game works as normal."
+        AiFailure.EMPTY ->
+            "Imposter-AI sent nothing usable. The saved word database is still in use, so the game works as normal."
+        AiFailure.NONE -> ""
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("content_notice"),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF3A2A08),
+        border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, end = 6.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = Color(0xFFFBBF24),
+                modifier = Modifier.size(20.dp)
             )
-        } else {
-            BoardPhase(
-                gameState = gameState,
-                onNewRound = onNewRound,
-                onBackToSetup = onBackToSetup
-            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                    color = Color(0xFFFBBF24)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                    lineHeight = 16.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onRetry, modifier = Modifier.testTag("retry_content_button")) {
+                        Text("Retry", color = Color(0xFFFBBF24))
+                    }
+                    TextButton(onClick = onDismiss, modifier = Modifier.testTag("dismiss_content_notice")) {
+                        Text("Dismiss", color = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Dismiss notice",
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -249,16 +342,28 @@ private fun RevealPhase(
                     }
                 ) { number ->
                     val isHostSlot = gameState.isHostSlot(number)
+                    val slot = slots.firstOrNull { it.playerNumber == number }
+                    val typedName = slot?.name.orEmpty()
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "PLAYER #$number",
+                            text = if (typedName.isBlank()) "PLAYER #$number" else typedName,
                             style = MaterialTheme.typography.displaySmall.copy(
                                 fontWeight = FontWeight.Black,
-                                fontSize = 38.sp
+                                fontSize = if (typedName.isBlank()) 38.sp else 32.sp
                             ),
                             color = MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center
                         )
+                        if (typedName.isNotBlank()) {
+                            Text(
+                                text = "PLAYER #$number",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (isHostSlot) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Surface(
@@ -297,7 +402,7 @@ private fun RevealPhase(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Only Player #${currentSlot.playerNumber} should look at the screen.",
+                            text = "Only ${currentSlot.displayName} should look at the screen.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -325,8 +430,10 @@ private fun RevealPhase(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "I'm Player #${currentSlot.playerNumber} · Reveal My Role",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        text = "I'm ${currentSlot.displayName} · Reveal My Role",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }
@@ -511,7 +618,8 @@ private fun BoardPhase(
                     )
                     BoardStatTile(
                         label = "FIRST UP",
-                        value = "#${gameState.firstSpeakerIndex}",
+                        value = firstSpeakerSlot?.name?.takeIf { it.isNotBlank() }
+                            ?: "#${gameState.firstSpeakerIndex}",
                         valueColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
@@ -538,7 +646,11 @@ private fun BoardPhase(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "#${gameState.firstSpeakerIndex}",
+                        text = if (firstSpeakerSlot?.name.isNullOrBlank()) {
+                            "#${gameState.firstSpeakerIndex}"
+                        } else {
+                            firstSpeakerSlot.displayName.take(2).uppercase()
+                        },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -554,10 +666,11 @@ private fun BoardPhase(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = if (firstSpeakerSlot != null && gameState.isHostSlot(firstSpeakerSlot.playerNumber)) {
-                            "Player #${gameState.firstSpeakerIndex} (Host 👑) starts with a clue"
-                        } else {
-                            "Player #${gameState.firstSpeakerIndex} starts with a clue"
+                        text = when {
+                            firstSpeakerSlot == null -> "Player #${gameState.firstSpeakerIndex} starts with a clue"
+                            gameState.isHostSlot(firstSpeakerSlot.playerNumber) ->
+                                "${firstSpeakerSlot.displayName} (Host 👑) starts with a clue"
+                            else -> "${firstSpeakerSlot.displayName} starts with a clue"
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
@@ -739,7 +852,9 @@ private fun BoardStatTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                color = valueColor
+                color = valueColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
     }
@@ -790,7 +905,7 @@ private fun RoleRevealRow(slot: PlayerSlot, isHost: Boolean) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isHost) "Player #${slot.playerNumber} (Host 👑)" else "Player #${slot.playerNumber}",
+                    text = if (isHost) "${slot.displayName} (Host 👑)" else slot.displayName,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )

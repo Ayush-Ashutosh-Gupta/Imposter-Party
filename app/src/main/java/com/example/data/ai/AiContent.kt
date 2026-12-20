@@ -13,6 +13,20 @@ data class AiContent(
         get() = categories.all { it.words.isEmpty() } && names.isEmpty() && prompts.isEmpty()
 }
 
+/** Why an online content update did not deliver fresh data. */
+enum class AiFailure {
+    NONE,
+    OFFLINE,
+    BUSY,
+    EMPTY
+}
+
+/** Outcome of one online content call: either fresh content, or the reason it is missing. */
+data class AiResult(
+    val content: AiContent? = null,
+    val failure: AiFailure = AiFailure.NONE
+)
+
 object ContentRules {
     const val MAX_WORD_LENGTH = 48
     const val MAX_PROMPT_LENGTH = 140
